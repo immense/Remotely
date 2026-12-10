@@ -187,7 +187,7 @@ public class DesktopHubConnection : IDesktopHubConnection, IDesktopHubClient
         }
 
         viewer.DisconnectRequested = true;
-        viewer.Dispose();
+        viewer.Capturer.Stop();
         return Connection.SendAsync("DisconnectViewer", viewer.ViewerConnectionId, notifyViewer);
     }
 
@@ -370,7 +370,7 @@ public class DesktopHubConnection : IDesktopHubConnection, IDesktopHubClient
         if (_appState.Viewers.TryRemove(viewerId, out var viewer))
         {
             viewer.DisconnectRequested = true;
-            viewer.Dispose();
+            viewer.Capturer.Stop();
         }
         _appState.InvokeViewerRemoved(viewerId);
     }
@@ -380,6 +380,11 @@ public class DesktopHubConnection : IDesktopHubConnection, IDesktopHubClient
         connection.Closed += (ex) =>
         {
             _logger.LogWarning(ex, "Connection closed.");
+            foreach (var viewer in _appState.Viewers.Values)
+            {
+                viewer.DisconnectRequested = true;
+                viewer.Capturer.Stop();
+            }
             return Task.CompletedTask;
         };
 

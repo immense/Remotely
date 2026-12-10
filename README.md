@@ -155,6 +155,22 @@ You can change database by changing `DBProvider` in `ApplicationOptions` to `SQL
     - libxtst-dev
     - xclip
 
+On Wayland, select the monitor in the desktop sharing dialog. The device list
+can reuse a grant from a previous connection when the desktop portal supports
+it. Quick Support requests permission for each session. If the local seat is
+at the login screen, the agent can use a single active remote Wayland desktop.
+Pointer input follows the shared monitor's scale on Mutter.
+
+For Quick Support on Ubuntu, install the capture dependencies before opening the client:
+
+```bash
+sudo apt install python3-dbus python3-gi gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-plugins-base gstreamer1.0-pipewire xdg-desktop-portal
+```
+
+A running PipeWire session and a portal backend for the desktop are required.
+The RemoteDesktop portal supports keyboard and pointer control. Desktops with
+only the ScreenCast portal support viewing.
+
 ## Remote Control on Mobile
 
 Ideally, you'd be doing remote control from an actual computer or laptop. However, I've tried to make the remote control at least somewhat usable from a mobile device. Here are the controls:

@@ -88,13 +88,13 @@ public class DtoMessageHandler : IDtoMessageHandler
                     Tap(wrapper, viewer);
                     break;
                 case DtoType.MouseWheel:
-                    MouseWheel(wrapper);
+                    MouseWheel(wrapper, viewer);
                     break;
                 case DtoType.KeyDown:
-                    KeyDown(wrapper);
+                    KeyDown(wrapper, viewer);
                     break;
                 case DtoType.KeyUp:
-                    KeyUp(wrapper);
+                    KeyUp(wrapper, viewer);
                     break;
                 case DtoType.CtrlAltDel:
                     CtrlAltDel();
@@ -103,13 +103,13 @@ public class DtoMessageHandler : IDtoMessageHandler
                     ToggleAudio(wrapper);
                     break;
                 case DtoType.ToggleBlockInput:
-                    ToggleBlockInput(wrapper);
+                    ToggleBlockInput(wrapper, viewer);
                     break;
                 case DtoType.TextTransfer:
-                    await TransferText(wrapper);
+                    await TransferText(wrapper, viewer);
                     break;
                 case DtoType.KeyPress:
-                    await KeyPress(wrapper);
+                    await KeyPress(wrapper, viewer);
                     break;
                 case DtoType.File:
                     await DownloadFile(wrapper);
@@ -118,7 +118,7 @@ public class DtoMessageHandler : IDtoMessageHandler
                     await GetWindowsSessions(viewer);
                     break;
                 case DtoType.SetKeyStatesUp:
-                    SetKeyStatesUp();
+                    SetKeyStatesUp(viewer);
                     break;
                 case DtoType.FrameReceived:
                     HandleFrameReceived(wrapper, viewer);
@@ -136,7 +136,11 @@ public class DtoMessageHandler : IDtoMessageHandler
         }
     }
 
-    private async Task TransferText(DtoWrapper wrapper)
+    // Portal input belongs to the individual viewer's approved capture session.
+    private IKeyboardMouseInput InputFor(IViewer viewer) =>
+        viewer.Capturer as IKeyboardMouseInput ?? _keyboardMouseInput;
+
+    private async Task TransferText(DtoWrapper wrapper, IViewer viewer)
     {
         if (!DtoChunker.TryComplete<TextTransferDto>(wrapper, out var dto))
         {
@@ -145,7 +149,7 @@ public class DtoMessageHandler : IDtoMessageHandler
 
         if (dto!.TypeText)
         {
-            _keyboardMouseInput.SendText(dto.Text);
+            InputFor(viewer).SendText(dto.Text);
         }
         else
         {
@@ -191,7 +195,7 @@ public class DtoMessageHandler : IDtoMessageHandler
         var timestamp = DateTimeOffset.FromUnixTimeMilliseconds(dto.Timestamp);
         viewer.SetLastFrameReceived(timestamp.ToLocalTime());
     }
-    private void KeyDown(DtoWrapper wrapper)
+    private void KeyDown(DtoWrapper wrapper, IViewer viewer)
     {
         if (!DtoChunker.TryComplete<KeyDownDto>(wrapper, out var dto))
         {
@@ -203,10 +207,10 @@ public class DtoMessageHandler : IDtoMessageHandler
             _logger.LogWarning("Key input is empty.");
             return;
         }
-        _keyboardMouseInput.SendKeyDown(dto.Key);
+        InputFor(viewer).SendKeyDown(dto.Key);
     }
 
-    private async Task KeyPress(DtoWrapper wrapper)
+    private async Task KeyPress(DtoWrapper wrapper, IViewer viewer)
     {
         if (!DtoChunker.TryComplete<KeyPressDto>(wrapper, out var dto))
         {
@@ -219,12 +223,12 @@ public class DtoMessageHandler : IDtoMessageHandler
             return;
         }
 
-        _keyboardMouseInput.SendKeyDown(dto.Key);
+        InputFor(viewer).SendKeyDown(dto.Key);
         await Task.Delay(1);
-        _keyboardMouseInput.SendKeyUp(dto.Key);
+        InputFor(viewer).SendKeyUp(dto.Key);
     }
 
-    private void KeyUp(DtoWrapper wrapper)
+    private void KeyUp(DtoWrapper wrapper, IViewer viewer)
     {
         if (!DtoChunker.TryComplete<KeyUpDto>(wrapper, out var dto))
         {
@@ -236,7 +240,7 @@ public class DtoMessageHandler : IDtoMessageHandler
             _logger.LogWarning("Key input is empty.");
             return;
         }
-        _keyboardMouseInput.SendKeyUp(dto.Key);
+        InputFor(viewer).SendKeyUp(dto.Key);
     }
 
     private void MouseDown(DtoWrapper wrapper, IViewer viewer)
@@ -246,7 +250,7 @@ public class DtoMessageHandler : IDtoMessageHandler
             return;
         }
 
-        _keyboardMouseInput.SendMouseButtonAction(dto!.Button, ButtonAction.Down, dto.PercentX, dto.PercentY, viewer);
+        InputFor(viewer).SendMouseButtonAction(dto!.Button, ButtonAction.Down, dto.PercentX, dto.PercentY, viewer);
     }
 
     private void MouseMove(DtoWrapper wrapper, IViewer viewer)
@@ -256,7 +260,7 @@ public class DtoMessageHandler : IDtoMessageHandler
             return;
         }
         
-        _keyboardMouseInput.SendMouseMove(dto!.PercentX, dto.PercentY, viewer);
+        InputFor(viewer).SendMouseMove(dto!.PercentX, dto.PercentY, viewer);
     }
 
     private void MouseUp(DtoWrapper wrapper, IViewer viewer)
@@ -266,17 +270,17 @@ public class DtoMessageHandler : IDtoMessageHandler
             return;
         }
 
-        _keyboardMouseInput.SendMouseButtonAction(dto!.Button, ButtonAction.Up, dto.PercentX, dto.PercentY, viewer);
+        InputFor(viewer).SendMouseButtonAction(dto!.Button, ButtonAction.Up, dto.PercentX, dto.PercentY, viewer);
     }
 
-    private void MouseWheel(DtoWrapper wrapper)
+    private void MouseWheel(DtoWrapper wrapper, IViewer viewer)
     {
         if (!DtoChunker.TryComplete<MouseWheelDto>(wrapper, out var dto))
         {
             return;
         }
 
-        _keyboardMouseInput.SendMouseWheel(-(int)dto!.DeltaY);
+        InputFor(viewer).SendMouseWheel(-(int)dto!.DeltaY);
     }
 
     private void OpenFileTransferWindow(IViewer viewer)
@@ -294,9 +298,9 @@ public class DtoMessageHandler : IDtoMessageHandler
         viewer.Capturer.SetSelectedScreen(dto!.DisplayName);
     }
 
-    private void SetKeyStatesUp()
+    private void SetKeyStatesUp(IViewer viewer)
     {
-        _keyboardMouseInput.SetKeyStatesUp();
+        InputFor(viewer).SetKeyStatesUp();
     }
 
     private void Tap(DtoWrapper wrapper, IViewer viewer)
@@ -306,8 +310,8 @@ public class DtoMessageHandler : IDtoMessageHandler
             return;
         }
 
-        _keyboardMouseInput.SendMouseButtonAction(0, ButtonAction.Down, dto!.PercentX, dto.PercentY, viewer);
-        _keyboardMouseInput.SendMouseButtonAction(0, ButtonAction.Up, dto.PercentX, dto.PercentY, viewer);
+        InputFor(viewer).SendMouseButtonAction(0, ButtonAction.Down, dto!.PercentX, dto.PercentY, viewer);
+        InputFor(viewer).SendMouseButtonAction(0, ButtonAction.Up, dto.PercentX, dto.PercentY, viewer);
     }
 
     private void ToggleAudio(DtoWrapper wrapper)
@@ -320,12 +324,12 @@ public class DtoMessageHandler : IDtoMessageHandler
         _audioCapturer.ToggleAudio(dto!.ToggleOn);
     }
 
-    private void ToggleBlockInput(DtoWrapper wrapper)
+    private void ToggleBlockInput(DtoWrapper wrapper, IViewer viewer)
     {
         if (!DtoChunker.TryComplete<ToggleBlockInputDto>(wrapper, out var dto))
         {
             return;
         }
-        _keyboardMouseInput.ToggleBlockInput(dto!.ToggleOn);
+        InputFor(viewer).ToggleBlockInput(dto!.ToggleOn);
     }
 }

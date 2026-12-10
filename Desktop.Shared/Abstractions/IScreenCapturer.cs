@@ -25,5 +25,8 @@ public interface IScreenCapturer : IDisposable
 
     void Init();
 
+    // Interrupt pending capture or consent. The casting loop owns disposal.
+    void Stop() { }
+
     void SetSelectedScreen(string displayName);
 }

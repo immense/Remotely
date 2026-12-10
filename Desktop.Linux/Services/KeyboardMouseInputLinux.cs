@@ -181,7 +181,7 @@ public class KeyboardMouseInputLinux : IKeyboardMouseInput
         // Not implemented.
     }
 
-    private string ConvertJavaScriptKeyToX11Key(string key)
+    internal static string ConvertJavaScriptKeyToX11Key(string key)
     {
         var keySym = key switch
         {
@@ -191,6 +191,7 @@ public class KeyboardMouseInputLinux : IKeyboardMouseInput
             "ArrowRight" => "Right",
             "Enter" => "Return",
             "Esc" => "Escape",
+            "Meta" => "Super_L",
             "Alt" => "Alt_L",
             "Control" => "Control_L",
             "Shift" => "Shift_L",
