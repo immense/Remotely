@@ -20,6 +20,7 @@ public interface IScreenCaster : IDisposable
 internal class ScreenCaster : IScreenCaster
 {
     private readonly IAppState _appState;
+    private readonly IDesktopHubConnection _desktopHub;
     private readonly ICursorIconWatcher _cursorIconWatcher;
     private readonly IImageHelper _imageHelper;
     private readonly ILogger<ScreenCaster> _logger;
@@ -34,6 +35,7 @@ internal class ScreenCaster : IScreenCaster
 
     public ScreenCaster(
         IAppState appState,
+        IDesktopHubConnection desktopHub,
         IViewerFactory viewerFactory,
         ICursorIconWatcher cursorIconWatcher,
         ISessionIndicator sessionIndicator,
@@ -44,6 +46,7 @@ internal class ScreenCaster : IScreenCaster
         ILogger<ScreenCaster> logger)
     {
         _appState = appState;
+        _desktopHub = desktopHub;
         _cursorIconWatcher = cursorIconWatcher;
         _sessionIndicator = sessionIndicator;
         _shutdownService = shutdownService;
@@ -82,14 +85,12 @@ internal class ScreenCaster : IScreenCaster
 
     private async Task BeginScreenCastingImpl(ScreenCastRequest screenCastRequest)
     {
-        using var viewer = _viewerFactory.CreateViewer(screenCastRequest.RequesterName, screenCastRequest.ViewerId);
+        var viewer = _viewerFactory.CreateViewer(screenCastRequest.RequesterName, screenCastRequest.ViewerId);
 
         try
         {
             viewer.Name = screenCastRequest.RequesterName;
             viewer.ViewerConnectionId = screenCastRequest.ViewerId;
-
-            var screenBounds = viewer.Capturer.CurrentScreenBounds;
 
             _logger.LogInformation(
                 "Starting screen cast.  Requester: {viewerName}. " +
@@ -110,6 +111,18 @@ internal class ScreenCaster : IScreenCaster
                 _sessionIndicator.Show();
             }
 
+            try
+            {
+                viewer.Capturer.Init();
+            }
+            catch (Exception) when (!viewer.DisconnectRequested)
+            {
+                await _desktopHub.SendMessageToViewer(viewer.ViewerConnectionId,
+                    "Screen sharing could not start. Check the local desktop sharing prompt and client log.");
+                await _desktopHub.DisconnectViewer(viewer, true);
+                throw;
+            }
+            var screenBounds = viewer.Capturer.CurrentScreenBounds;
             await viewer.SendScreenData(
                 viewer.Capturer.SelectedScreen,
                 viewer.Capturer.GetDisplayNames(),

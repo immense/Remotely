@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Logging;
 using Remotely.Agent.Interfaces;
 using Remotely.Shared.Extensions;
@@ -54,15 +54,9 @@ public class AppLauncherLinux : IAppLauncher
 
             // Start Desktop app.
             await hubConnection.SendAsync("DisplayMessage", $"Starting chat service.", "Starting chat service.", "bg-success", userConnectionId);
-            var args =
-                _rcBinaryPath +
-                $" --mode Chat" +
-                $" --host \"{_connectionInfo.Host}\"" +
-                $" --pipe-name {pipeName}" +
-                $" --requester-name \"{requesterName}\"" +
-                $" --org-name \"{orgName}\"" +
-                $" --org-id \"{orgId}\"";
-            return StartLinuxDesktopApp(args);
+            return StartLinuxDesktopApp("--mode", "Chat", "--host", _connectionInfo.Host ?? string.Empty,
+                "--pipe-name", pipeName, "--requester-name", requesterName,
+                "--org-name", orgName, "--org-id", orgId);
         }
         catch (Exception ex)
         {
@@ -89,16 +83,9 @@ public class AppLauncherLinux : IAppLauncher
 
             // Start Desktop app.
             await hubConnection.SendAsync("DisplayMessage", "Starting remote control.", "Starting remote control.", "bg-success", userConnectionId);
-            var args =
-                _rcBinaryPath +
-                $" --mode Unattended" +
-                $" --host {_connectionInfo.Host}" +
-                $" --requester-name \"{requesterName}\"" +
-                $" --org-name \"{orgName}\"" +
-                $" --org-id \"{orgId}\"" +
-                $" --session-id \"{sessionId}\"" +
-                $" --access-key \"{accessKey}\"";
-            StartLinuxDesktopApp(args);
+            StartLinuxDesktopApp("--mode", "Unattended", "--host", _connectionInfo.Host ?? string.Empty,
+                "--requester-name", requesterName, "--org-name", orgName, "--org-id", orgId,
+                "--session-id", sessionId, "--access-key", accessKey);
         }
         catch (Exception ex)
         {
@@ -111,16 +98,9 @@ public class AppLauncherLinux : IAppLauncher
     {
         try
         {
-            var args =
-                _rcBinaryPath +
-                $" --mode Unattended" +
-                $" --host {_connectionInfo.Host}" +
-                $" --requester-name \"{requesterName}\"" +
-                $" --org-name \"{orgName}\"" +
-                $" --org-id \"{orgId}\"" +
-                $" --session-id \"{sessionId}\"" +
-                $" --access-key \"{accessKey}\"";
-            StartLinuxDesktopApp(args);
+            StartLinuxDesktopApp("--mode", "Unattended", "--host", _connectionInfo.Host ?? string.Empty,
+                "--requester-name", requesterName, "--org-name", orgName, "--org-id", orgId,
+                "--session-id", sessionId, "--access-key", accessKey);
         }
         catch (Exception ex)
         {
@@ -130,22 +110,44 @@ public class AppLauncherLinux : IAppLauncher
         }
     }
 
-    private int StartLinuxDesktopApp(string args)
+    private int StartLinuxDesktopApp(params string[] arguments)
     {
+        var psi = new ProcessStartInfo("sudo") { UseShellExecute = false };
+        // Services have no graphical session environment. On Wayland launch through
+        // the active seat user's systemd manager, which inherits the desktop environment.
+        var session = _processInvoker.InvokeProcessOutput("loginctl", "show-seat seat0 -p ActiveSession --value").Trim();
+        if (WaylandSessionSelector.IsValidSessionId(session) &&
+            _processInvoker.InvokeProcessOutput("loginctl", $"show-session {session} -p Type --value").Trim() == "wayland")
+        {
+            var user = _processInvoker.InvokeProcessOutput("loginctl", $"show-session {session} -p User --value").Trim();
+            var sessionClass = _processInvoker.InvokeProcessOutput("loginctl", $"show-session {session} -p Class --value").Trim();
+            uint uid;
+            if (sessionClass == "greeter")
+            {
+                uid = WaylandSessionSelector.FromGreeter(args => _processInvoker.InvokeProcessOutput("loginctl", args));
+                _logger.LogInformation("Using the active Wayland desktop of UID {Uid}.", uid);
+            }
+            else if (!uint.TryParse(user, out uid) || uid == 0 || sessionClass != "user")
+                throw new InvalidOperationException("Wayland sharing requires a logged-in desktop user.");
+
+            foreach (var arg in new[] { "-H", "-u", $"#{uid}", "--", "/usr/bin/env",
+                $"XDG_RUNTIME_DIR=/run/user/{uid}", $"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
+                "/usr/bin/systemd-run", "--user", "--wait", "--collect", "--quiet",
+                "--description=Remotely desktop session", "--setenv=XDG_SESSION_TYPE=wayland" })
+                psi.ArgumentList.Add(arg);
+            // systemd expands dollar-prefixed arguments in a transient service.
+            return Launch(psi, arguments.Select(arg => arg.Replace("$", "$$")).ToArray());
+        }
+
         var xdisplay = ":0";
         var xauthority = string.Empty;
         
         var xResult = TryGetXAuth("Xorg");
 
-        if (!xResult.IsSuccess)
+        if (!xResult.IsSuccess && TryGetXAuth("Xwayland").IsSuccess)
         {
-            // If running Wayland, this still ends up still being unusable.
-            // This X server will only provide a black screen with any apps
-            // launched within the display it's using, but the display won't
-            // show anything being rendered by the Wayland compositor.  It's
-            // better than simply crashing, though, so I'll leave it here
-            // until Wayland support is added.
-            xResult = TryGetXAuth("Xwayland");
+            throw new InvalidOperationException(
+                "Could not identify the active Wayland user on seat0. Start Quick Support from the desktop.");
         }
 
         if (xResult.IsSuccess)
@@ -178,7 +180,8 @@ public class AppLauncherLinux : IAppLauncher
                     username = whoSplit[0];
                     xdisplay = whoSplit.Last().TrimStart('(').TrimEnd(')');
                     xauthority = $"/home/{username}/.Xauthority";
-                    args = $"-u {username} {args}";
+                    psi.ArgumentList.Add("-u");
+                    psi.ArgumentList.Add(username);
 
                 }
             }
@@ -188,20 +191,16 @@ public class AppLauncherLinux : IAppLauncher
             }
         }
 
-        var psi = new ProcessStartInfo()
-        {
-            FileName = "sudo",
-            Arguments = args
-        };
+        psi.Environment["DISPLAY"] = xdisplay;
+        psi.Environment["XAUTHORITY"] = xauthority;
+        return Launch(psi, arguments);
+    }
 
-        psi.Environment.Add("DISPLAY", xdisplay);
-        psi.Environment.Add("XAUTHORITY", xauthority);
-        _logger.LogInformation(
-            "Attempting to launch screen caster with username {username}, xauthority {xauthority}, display {display}, and args {args}.",
-            username,
-            xauthority,
-            xdisplay,
-            args);
+    private int Launch(ProcessStartInfo psi, string[] arguments)
+    {
+        psi.ArgumentList.Add(_rcBinaryPath);
+        foreach (var arg in arguments)
+            psi.ArgumentList.Add(arg);
         return Process.Start(psi)?.Id ?? throw new InvalidOperationException("Failed to launch desktop app.");
     }
 

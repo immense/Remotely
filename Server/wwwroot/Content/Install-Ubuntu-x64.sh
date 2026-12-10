@@ -49,6 +49,7 @@ apt-get -y install libc6-dev
 apt-get -y install libxtst-dev
 apt-get -y install xclip
 apt-get -y install jq
+apt-get -y install python3-dbus python3-gi gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-plugins-base gstreamer1.0-pipewire xdg-desktop-portal
 
 
 if [ -f "$InstallDir/ConnectionInfo.json" ]; then

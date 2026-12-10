@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Shared\Shared.csproj" />
+    <ProjectReference Include="..\..\Desktop.Native\Desktop.Native.csproj" />
   </ItemGroup>
 
 </Project>

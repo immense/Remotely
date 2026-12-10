@@ -26,7 +26,16 @@ public static class IServiceCollectionExtensions
         services.AddSingleton<IKeyboardMouseInput, KeyboardMouseInputLinux>();
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<IAudioCapturer, AudioCapturerLinux>();
-        services.AddTransient<IScreenCapturer, ScreenCapturerLinux>();
+        var sessionType = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE");
+        if (string.Equals(sessionType, "wayland", StringComparison.OrdinalIgnoreCase) ||
+            (string.IsNullOrEmpty(sessionType) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))))
+        {
+            services.AddTransient<IScreenCapturer, WaylandDesktopSession>();
+        }
+        else
+        {
+            services.AddTransient<IScreenCapturer, ScreenCapturerLinux>();
+        }
         services.AddScoped<IFileTransferService, FileTransferServiceLinux>();
         services.AddSingleton<ISessionIndicator, SessionIndicator>();
         services.AddSingleton<IShutdownService, ShutdownServiceLinux>();

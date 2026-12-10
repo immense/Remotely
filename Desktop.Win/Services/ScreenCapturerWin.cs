@@ -65,8 +65,6 @@ public class ScreenCapturerWin : IScreenCapturer
         _imageHelper = imageHelper;
         _logger = logger;
 
-        Init();
-
         // Registration is automatically removed when subscriber is disposed.
         _ = messenger.Register<DisplaySettingsChangedMessage>(this, HandleDisplaySettingsChanged);
     }

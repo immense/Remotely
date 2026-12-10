@@ -38,6 +38,7 @@ pacman -S libc6 --noconfirm
 pacman -S libxtst --noconfirm
 pacman -S xclip --noconfirm
 pacman -S jq --noconfirm
+pacman -S --needed --noconfirm python-dbus python-gobject gst-plugins-base gst-plugin-pipewire xdg-desktop-portal
 pacman -S curl --noconfirm
 
 if [ -f "$InstallDir/ConnectionInfo.json" ]; then

@@ -28,7 +28,7 @@ public class KeyboardMouseInputLinux : IKeyboardMouseInput
         try
         {
             InitDisplay();
-            key = ConvertJavaScriptKeyToX11Key(key);
+            key = X11KeyNames.FromBrowserKey(key);
             var keySim = LibX11.XStringToKeysym(key);
             if (keySim == nint.Zero)
             {
@@ -51,7 +51,7 @@ public class KeyboardMouseInputLinux : IKeyboardMouseInput
         try
         {
             InitDisplay();
-            key = ConvertJavaScriptKeyToX11Key(key);
+            key = X11KeyNames.FromBrowserKey(key);
             var keySim = LibX11.XStringToKeysym(key);
             if (keySim == nint.Zero)
             {
@@ -181,66 +181,6 @@ public class KeyboardMouseInputLinux : IKeyboardMouseInput
         // Not implemented.
     }
 
-    private string ConvertJavaScriptKeyToX11Key(string key)
-    {
-        var keySym = key switch
-        {
-            "ArrowDown" => "Down",
-            "ArrowUp" => "Up",
-            "ArrowLeft" => "Left",
-            "ArrowRight" => "Right",
-            "Enter" => "Return",
-            "Esc" => "Escape",
-            "Alt" => "Alt_L",
-            "Control" => "Control_L",
-            "Shift" => "Shift_L",
-            "PAUSE" => "Pause",
-            "BREAK" => "Break",
-            "Backspace" => "BackSpace",
-            "Tab" => "Tab",
-            "CapsLock" => "Caps_Lock",
-            "Delete" => "Delete",
-            "PageUp" => "Page_Up",
-            "PageDown" => "Page_Down",
-            "NumLock" => "Num_Lock",
-            "ScrollLock" => "Scroll_Lock",
-            "ContextMenu" => "Menu",
-            " " => "space",
-            "!" => "exclam",
-            "\"" => "quotedbl",
-            "#" => "numbersign",
-            "$" => "dollar",
-            "%" => "percent",
-            "&" => "ampersand",
-            "'" => "apostrophe",
-            "(" => "parenleft",
-            ")" => "parenright",
-            "*" => "asterisk",
-            "+" => "plus",
-            "," => "comma",
-            "-" => "minus",
-            "." => "period",
-            "/" => "slash",
-            ":" => "colon",
-            ";" => "semicolon",
-            "<" => "less",
-            "=" => "equal",
-            ">" => "greater",
-            "?" => "question",
-            "@" => "at",
-            "[" => "bracketleft",
-            "\\" => "backslash",
-            "]" => "bracketright",
-            "_" => "underscore",
-            "`" => "grave",
-            "{" => "braceleft",
-            "|" => "bar",
-            "}" => "braceright",
-            "~" => "asciitilde",
-            _ => key,
-        };
-        return keySym;
-    }
     private void InitDisplay()
     {
         try

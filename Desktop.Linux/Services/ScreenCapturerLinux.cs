@@ -25,7 +25,6 @@ public class ScreenCapturerLinux : IScreenCapturer
         _imageHelper = imageHelper;
         _logger = logger;
         Display = LibX11.XOpenDisplay(string.Empty);
-        Init();
     }
 
     public event EventHandler<Rectangle>? ScreenChanged;

@@ -52,6 +52,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\Remotely_Icon.png" />
+    <EmbeddedResource Include="Wayland\portal.py" LogicalName="Remotely.Wayland.portal.py" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Desktop.Shared\Desktop.Shared.csproj" />
