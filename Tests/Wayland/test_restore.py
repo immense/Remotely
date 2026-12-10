@@ -30,7 +30,7 @@ class RestoreTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    def connect(self, token, *, scope="a", devices=3, version=4, denied=False):
+    def connect(self, token, *, scope="a", devices=3, version=4, denied=False, missing_screen=None):
         d = p.Desktop.__new__(p.Desktop)
         d.portal, d.bus, d.cast, d.remote = [MagicMock() for _ in range(4)]
         props = MagicMock()
@@ -42,11 +42,20 @@ class RestoreTests(unittest.TestCase):
             if method in (d.cast.Start, d.remote.Start):
                 if denied:
                     raise PermissionError()
+                if missing_screen == "absent":
+                    return {"restore_token": token}
+                if missing_screen == "empty":
+                    return {"streams": [], "restore_token": token}
                 return {"streams": [(1, {})], "restore_token": token}
             calls["cast" if method == d.cast.SelectSources else "remote"] = options
         d.request = request
         d.cast.OpenPipeWireRemote.side_effect = StopAfterGrant()
         with patch.object(p.dbus, "Interface", return_value=props), patch.object(sys, "argv", ["-c", scope]):
+            if missing_screen:
+                with self.assertRaisesRegex(RuntimeError, "no shared screen"):
+                    d.start()
+                d.cast.OpenPipeWireRemote.assert_not_called()
+                return calls
             with self.assertRaises(PermissionError if denied else StopAfterGrant):
                 d.start()
         return calls
@@ -68,6 +77,14 @@ class RestoreTests(unittest.TestCase):
         self.assertNotIn("persist_mode", self.connect(None, version=1)["remote"])
         self.assertNotIn("restore_token", self.connect("other", scope="b")["remote"])
         self.assertEqual(self.connect("again")["remote"]["restore_token"], "grant1")
+
+    def test_missing_or_empty_streams_do_not_persist_a_broken_grant(self):
+        for response in ("absent", "empty"):
+            with self.subTest(response=response):
+                self.connect("previous")
+                result = self.connect("without-screen", missing_screen=response)
+                self.assertEqual(result["remote"]["restore_token"], "previous")
+                self.assertNotIn("restore_token", self.connect("new")["remote"])
 
     def test_cast_only_and_denial(self):
         self.connect("rd")

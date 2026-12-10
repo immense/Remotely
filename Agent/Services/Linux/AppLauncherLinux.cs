@@ -125,7 +125,7 @@ public class AppLauncherLinux : IAppLauncher
             if (sessionClass == "greeter")
             {
                 uid = WaylandSessionSelector.FromGreeter(args => _processInvoker.InvokeProcessOutput("loginctl", args));
-                _logger.LogInformation("Using the active remote Wayland desktop of UID {Uid}.", uid);
+                _logger.LogInformation("Using the active Wayland desktop of UID {Uid}.", uid);
             }
             else if (!uint.TryParse(user, out uid) || uid == 0 || sessionClass != "user")
                 throw new InvalidOperationException("Wayland sharing requires a logged-in desktop user.");

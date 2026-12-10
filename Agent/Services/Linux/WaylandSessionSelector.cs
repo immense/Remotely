@@ -28,11 +28,12 @@ internal static class WaylandSessionSelector
             if (type != "wayland" && type != "x11") continue;
             if (!uint.TryParse(properties.GetValueOrDefault("User"), out var uid) || uid == 0) continue;
             desktops.Add((uid, type == "wayland" && properties.GetValueOrDefault("Active") == "yes"
-                && properties.GetValueOrDefault("Remote") == "yes" && properties.GetValueOrDefault("Seat") == ""));
+                && ((properties.GetValueOrDefault("Remote") == "yes" && properties.GetValueOrDefault("Seat") == "")
+                    || (properties.GetValueOrDefault("Remote") == "no" && properties.GetValueOrDefault("Seat") == "seat0"))));
         }
         var candidates = desktops.Where(d => d.Candidate).ToArray();
         if (candidates.Length != 1 || desktops.Count(d => d.User == candidates[0].User) != 1)
-            throw new InvalidOperationException("No unique active remote Wayland desktop. Start Quick Support from the intended desktop.");
+            throw new InvalidOperationException("No unique active Wayland desktop for seat0. Start Quick Support from the intended desktop.");
         return candidates[0].User;
     }
 }

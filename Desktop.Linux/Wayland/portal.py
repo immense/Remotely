@@ -191,13 +191,19 @@ class Desktop:
             self.request(self.cast.SelectSources, self.session, types=dbus.UInt32(1), multiple=False,
                          **({} if available else options))
             grant = self.request(interface.Start, self.session, "")
+            streams = grant.get("streams")
+            if not streams:
+                raise RuntimeError(
+                    "The desktop portal returned no shared screen. Reconnect and select a monitor "
+                    "in the desktop sharing dialog."
+                )
+            self.node, stream = streams[0]
             if path is not None:
                 try:
                     save_token(path, grant.get("restore_token"))
                 except OSError:
                     print("Cannot save grant; next connection may ask again.", file=sys.stderr)
         self.devices = int(grant.get("devices", 0))
-        self.node, stream = grant["streams"][0]
         self.size = stream.get("size")
         remote_fd = self.cast.OpenPipeWireRemote(self.session, {}).take()
         self.pipeline = Gst.parse_launch(
