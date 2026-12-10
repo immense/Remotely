@@ -24,6 +24,12 @@ NAME = "org.freedesktop.portal.Desktop"
 ROOT = "/org/freedesktop/portal/desktop"
 PREFIX = "org.freedesktop.portal."
 
+CMD_MOVE = "move"
+CMD_BUTTON = "button"
+CMD_WHEEL = "wheel"
+CMD_KEY = "key"
+CMD_RELEASE = "release"
+
 
 def write_frame(sample, output):
     caps = sample.get_caps()
@@ -199,15 +205,15 @@ class Desktop:
             "video/x-raw,format=BGRx ! appsink name=frames max-buffers=1 drop=true sync=false")
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
-        bus.connect("message::error", lambda _, msg: self.stop(str(msg.parse_error()[0])))
+        bus.connect("message::error", lambda _, msg: self.stop(str(msg.parse_error()[0]), fatal=True))
         bus.connect("message::eos", lambda *_: self.stop("PipeWire stream ended"))
         self.pipeline.set_state(Gst.State.PLAYING)
         threading.Thread(target=self.write_frames, daemon=True).start()
         threading.Thread(target=self.read_commands, daemon=True).start()
         self.loop.run()
 
-    def stop(self, reason):
-        print(reason, file=sys.stderr, flush=True)
+    def stop(self, reason, fatal=False):
+        print(("ERROR: " if fatal else "") + reason, file=sys.stderr, flush=True)
         self.closed = True
         if self.request_loop:
             self.request_loop.quit()
@@ -232,7 +238,7 @@ class Desktop:
                 output.flush()
                 time.sleep(1 / 30)
         except Exception as error:
-            GLib.idle_add(self.stop, str(error))
+            GLib.idle_add(self.stop, str(error), True)
 
     def read_commands(self):
         try:
@@ -244,25 +250,25 @@ class Desktop:
     def input(self, command):
         kind, *args = command
         prefix = (self.session, {})
-        if kind == "move" and self.devices & 2:
+        if kind == CMD_MOVE and self.devices & 2:
             dimensions = self.pixel_size if self.mutter_coordinates else (self.size or self.pixel_size)
             if not dimensions:
                 return
             width, height = dimensions
             self.remote.NotifyPointerMotionAbsolute(*prefix, self.node,
                                                     args[0] * (width - 1), args[1] * (height - 1))
-        elif kind == "button" and self.devices & 2:
+        elif kind == CMD_BUTTON and self.devices & 2:
             self.remote.NotifyPointerButton(*prefix, *args)
-        elif kind == "wheel" and self.devices & 2:
+        elif kind == CMD_WHEEL and self.devices & 2:
             self.remote.NotifyPointerAxisDiscrete(*prefix, 0, args[0])
-        elif kind == "key" and self.devices & 1:
+        elif kind == CMD_KEY and self.devices & 1:
             symbol, down = args
             self.remote.NotifyKeyboardKeysym(*prefix, symbol, down)
             if down:
                 self.pressed.add(symbol)
             else:
                 self.pressed.discard(symbol)
-        elif kind == "release" and self.devices & 1:
+        elif kind == CMD_RELEASE and self.devices & 1:
             for symbol in self.pressed:
                 self.remote.NotifyKeyboardKeysym(*prefix, symbol, 0)
             self.pressed.clear()
@@ -281,5 +287,8 @@ if __name__ == "__main__":
     desktop = Desktop()
     try:
         desktop.start()
+    except Exception as error:
+        print(f"ERROR: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+        raise SystemExit(1) from error
     finally:
         desktop.close()

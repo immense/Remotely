@@ -116,7 +116,7 @@ public class AppLauncherLinux : IAppLauncher
         // Services have no graphical session environment. On Wayland launch through
         // the active seat user's systemd manager, which inherits the desktop environment.
         var session = _processInvoker.InvokeProcessOutput("loginctl", "show-seat seat0 -p ActiveSession --value").Trim();
-        if (Regex.IsMatch(session, @"^[a-zA-Z0-9_]+$") &&
+        if (WaylandSessionSelector.IsValidSessionId(session) &&
             _processInvoker.InvokeProcessOutput("loginctl", $"show-session {session} -p Type --value").Trim() == "wayland")
         {
             var user = _processInvoker.InvokeProcessOutput("loginctl", $"show-session {session} -p User --value").Trim();

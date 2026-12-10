@@ -7,6 +7,8 @@ namespace Remotely.Agent.Services.Linux;
 
 internal static class WaylandSessionSelector
 {
+    internal static bool IsValidSessionId(string id) => Regex.IsMatch(id, @"^[a-zA-Z0-9_]+$");
+
     // A user systemd manager and its portal belong to the UID, not the loginctl ID.
     // Only fall back from GDM when the user's graphical session is unambiguous.
     internal static uint FromGreeter(Func<string, string> loginctl)
@@ -15,7 +17,7 @@ internal static class WaylandSessionSelector
         foreach (var line in loginctl("list-sessions --no-legend --no-pager").Split('\n'))
         {
             var id = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            if (id is null || !Regex.IsMatch(id, @"^[a-zA-Z0-9_]+$")) continue;
+            if (id is null || !IsValidSessionId(id)) continue;
             var properties = loginctl($"show-session {id} -p User -p Class -p Type -p Active -p Remote -p Seat")
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(p => p.Trim().Split('=', 2))

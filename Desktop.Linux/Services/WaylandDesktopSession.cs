@@ -62,13 +62,30 @@ internal sealed class WaylandDesktopSession(IAppState app, IImageHelper images, 
             _helper = Process.Start(start) ?? throw new IOException("Could not start Wayland portal helper.");
             _helper.ErrorDataReceived += (_, e) =>
             {
-                if (e.Data is not null) logger.LogInformation("Wayland portal: {Detail}", e.Data);
+                if (e.Data is not { } line) return;
+                if (line.StartsWith("ERROR: ", StringComparison.Ordinal))
+                    logger.LogError("Wayland portal: {Detail}", line[7..]);
+                else
+                    logger.LogInformation("Wayland portal: {Detail}", line);
             };
             _helper.BeginErrorReadLine();
         }
         // Bound both the consent dialog and the wait for the first PipeWire frame.
-        using var timeout = new Timer(_ => Stop(), null, TimeSpan.FromMinutes(2), Timeout.InfiniteTimeSpan);
-        while (!ReadFrame()) { }
+        int waiting = 1;
+        using var timeout = new Timer(_ =>
+        {
+            if (Interlocked.Exchange(ref waiting, 0) == 0) return;
+            logger.LogWarning("Timed out after two minutes waiting for portal consent or the first PipeWire frame.");
+            Stop();
+        }, null, TimeSpan.FromMinutes(2), Timeout.InfiniteTimeSpan);
+        try
+        {
+            while (!ReadFrame()) { }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref waiting, 0);
+        }
         _firstFrame = true;
     }
 
@@ -88,7 +105,7 @@ internal sealed class WaylandDesktopSession(IAppState app, IImageHelper images, 
         var height = BinaryPrimitives.ReadInt32LittleEndian(header[4..]);
         if (width == 0 && height == 0) return false;
         if (width <= 0 || height <= 0 || (long)width * height > 64 * 1024 * 1024)
-            throw new InvalidDataException("Invalid PipeWire frame dimensions.");
+            throw new InvalidDataException($"Invalid PipeWire frame dimensions: {width} x {height}.");
 
         var frame = _previous;
         _previous = null;
@@ -147,6 +164,17 @@ internal sealed class WaylandDesktopSession(IAppState app, IImageHelper images, 
         _current = _previous = null;
     }
 
+    private const int BtnLeft = 0x110, BtnRight = 0x111, BtnMiddle = 0x112;
+
+    private static class PortalCommand
+    {
+        public const string Move = "move";
+        public const string Button = "button";
+        public const string Wheel = "wheel";
+        public const string Key = "key";
+        public const string Release = "release";
+    }
+
     private void Send(params object[] command)
     {
         lock (_inputLock)
@@ -157,29 +185,29 @@ internal sealed class WaylandDesktopSession(IAppState app, IImageHelper images, 
     }
 
     public void SendMouseMove(double percentX, double percentY, IViewer viewer) =>
-        Send("move", Math.Clamp(percentX, 0, 1), Math.Clamp(percentY, 0, 1));
+        Send(PortalCommand.Move, Math.Clamp(percentX, 0, 1), Math.Clamp(percentY, 0, 1));
 
     public void SendMouseButtonAction(int button, ButtonAction action, double percentX, double percentY, IViewer viewer)
     {
         // Browser order is left, middle, right. Linux uses BTN_LEFT, BTN_RIGHT, BTN_MIDDLE.
-        int code = button switch { 0 => 0x110, 1 => 0x112, 2 => 0x111, _ => 0 };
+        int code = button switch { 0 => BtnLeft, 1 => BtnMiddle, 2 => BtnRight, _ => 0 };
         if (code == 0) return;
         SendMouseMove(percentX, percentY, viewer);
-        Send("button", code, action == ButtonAction.Down ? 1 : 0);
+        Send(PortalCommand.Button, code, action == ButtonAction.Down ? 1 : 0);
     }
 
     public void SendMouseWheel(int deltaY)
     {
-        if (deltaY != 0) Send("wheel", -Math.Sign(deltaY));
+        if (deltaY != 0) Send(PortalCommand.Wheel, -Math.Sign(deltaY));
     }
 
     private void SendKey(string key, int state)
     {
         if (string.IsNullOrEmpty(key)) return;
-        var symbol = (int)LibX11.XStringToKeysym(KeyboardMouseInputLinux.ConvertJavaScriptKeyToX11Key(key));
+        var symbol = (int)LibX11.XStringToKeysym(X11KeyNames.FromBrowserKey(key));
         if (symbol == 0 && Rune.TryGetRuneAt(key, 0, out var rune) && rune.Utf16SequenceLength == key.Length)
             symbol = rune.Value <= 0xff ? rune.Value : 0x01000000 | rune.Value;
-        if (symbol != 0) Send("key", symbol, state);
+        if (symbol != 0) Send(PortalCommand.Key, symbol, state);
     }
 
     public void SendKeyDown(string key) => SendKey(key, 1);
@@ -193,6 +221,6 @@ internal sealed class WaylandDesktopSession(IAppState app, IImageHelper images, 
             SendKeyUp(key);
         }
     }
-    public void SetKeyStatesUp() => Send("release");
+    public void SetKeyStatesUp() => Send(PortalCommand.Release);
     public void ToggleBlockInput(bool toggleOn) { }
 }
